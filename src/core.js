@@ -358,7 +358,14 @@ const _sanitizeMax = 64;
 let _purify = null;
 function _getIsolatedPurify(DOMPurify) {
     if (_purify) return _purify;
-    _purify = typeof DOMPurify === 'function' ? DOMPurify(window) : DOMPurify;
+    if (typeof DOMPurify !== 'function') {
+        // Non-callable lib shape (test stubs): wrap WITHOUT hooks. Hooking the
+        // shared instance is exactly what this isolation exists to prevent —
+        // its hooks run for EVERY sanitize app-wide (chat renders included).
+        _purify = { sanitize: (html, cfg) => DOMPurify.sanitize(html, cfg) };
+        return _purify;
+    }
+    _purify = DOMPurify(window);
     if (typeof _purify.addHook !== 'function') return _purify;
     _purify.addHook('beforeSanitizeAttributes', (node) => {
         try {
