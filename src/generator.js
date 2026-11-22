@@ -527,6 +527,49 @@ let _fpCacheKey = null;   // `${epoch}:${chatId}:${settingsKey}:${mirrorRev}:${a
 let _fpCacheValue = null; // { fp: string, diag: string }
 
 /**
+ * Shared tail of the generation-input build: past-comment thread hash, image
+ * plan and key-aware media hash. BOTH the render-precheck fingerprint
+ * (getCurrentGenerationFingerprint) and the generation path (generateFeed)
+ * consume this one function, so the precheck fp and the stored fp can never
+ * disagree — the invariant is structural, not by parallel edits.
+ * @returns {Promise<{ input: object, imagePlan: object }>}
+ */
+async function buildGenerationInput({ settings, loreConfig, stylePrompt, anchorMsgId, anchorSwipeIdx, ctx, media }) {
+    const input = await buildCurrentFingerprintInput(settings, loreConfig, stylePrompt);
+    // Threads belong to a specific anchor: without one the fp is only used
+    // for anchor-less probes, where thread content must not be baked in.
+    const includeThreads = Boolean(settings.includePastComments) && !settings.noSaveMode
+        && anchorMsgId !== undefined && anchorMsgId !== null;
+    if (includeThreads) {
+        // The stored fp must reflect the threads INCLUDED IN THIS PROMPT:
+        // a changed/absent past-thread set is a different prompt, and the
+        // cache entry written below must not hit for another thread set.
+        input.includePastComments = true;
+        input.pastCommentsDepth = Number.isFinite(parseInt(settings.pastCommentsDepth))
+            ? Math.max(0, Math.min(10, parseInt(settings.pastCommentsDepth)))
+            : null;
+        input.pastCommentsHash = computePastCommentsHash(anchorMsgId);
+    } else {
+        input.includePastComments = false;
+        input.pastCommentsHash = '';
+    }
+    // Post images: plan (sync, no fetching) rides the fingerprint so a
+    // changed/removed attachment makes the cached feed soft-stale. The actual
+    // download happens after the cache check — a cache hit must not pay for
+    // image fetches. The plan is computed against the same profile data the
+    // fp input carries (profileApi/profileModel), keeping the fp-time and
+    // attach-time decisions identical.
+    const anchorMsg = ctx?.chat?.[parseInt(anchorMsgId)];
+    const imagePlan = planPostImages(anchorMsg, anchorSwipeIdx, settings, {
+        api: input.profileApi,
+        model: input.profileModel,
+    });
+    input.imagesHash = imagePlan.hash;
+    input.mediaHash = computeMediaHash(settings, media);
+    return { input, imagePlan };
+}
+
+/**
  * Content hash of the past-comment threads included for this anchor. Empty
  * when the feature is off or no cached threads exist — keeps the fp
  * identical to the pre-feature fp for unchanged prompts.
@@ -560,31 +603,22 @@ export async function getCurrentGenerationFingerprint(ctx = getCtx(), anchorMsgI
         return _fpCacheValue.fp;
     }
     const stylePrompt = await loadStylePrompt();
-    const input = await buildCurrentFingerprintInput(settings, getChatLoreConfig(ctx), stylePrompt);
-    if (includeThreads && anchorMsgId !== undefined && anchorMsgId !== null) {
-        input.includePastComments = true;
-        input.pastCommentsDepth = Number.isFinite(parseInt(settings.pastCommentsDepth))
-            ? Math.max(0, Math.min(10, parseInt(settings.pastCommentsDepth)))
-            : null;
-        input.pastCommentsHash = computePastCommentsHash(anchorMsgId);
-    } else {
-        input.includePastComments = false;
-        input.pastCommentsHash = '';
-    }
-    // Same image plan as generateFeed (active swipe here; generation computes
-    // the requested one — identical for the render trigger path this precheck
-    // serves). Empty hash → the fp gains no field, matching legacy behaviour.
     const anchorMsg = anchorMsgId !== undefined && anchorMsgId !== null
         ? ctx?.chat?.[parseInt(anchorMsgId)]
         : null;
     const anchorSwipeIdx = typeof anchorMsg?.swipe_id === 'number' ? anchorMsg.swipe_id : 0;
-    input.imagesHash = planPostImages(anchorMsg, anchorSwipeIdx, settings, {
-        api: input.profileApi,
-        model: input.profileModel,
-    }).hash;
     // Key-aware media features — the same resolution generateFeed uses, so
     // the precheck fingerprint and the stored one can never disagree.
-    input.mediaHash = computeMediaHash(settings, await resolveMediaFeatures(settings));
+    const media = await resolveMediaFeatures(settings);
+    const { input } = await buildGenerationInput({
+        settings,
+        loreConfig: getChatLoreConfig(ctx),
+        stylePrompt,
+        anchorMsgId,
+        anchorSwipeIdx,
+        ctx,
+        media,
+    });
     const fp = buildGenerationFingerprint(input);
     const diag = getLastFpDiag();
     _fpCacheKey = cacheKey;
@@ -593,36 +627,36 @@ export async function getCurrentGenerationFingerprint(ctx = getCtx(), anchorMsgI
     return fp;
 }
 
+// Settings fields that do NOT flow into the generation fingerprint (UI
+// gating, display, transport, sound, diagnostics). DENYLIST on purpose: any
+// NEW settings field automatically participates in the cache key — an
+// allowlist silently served a stale precheck fingerprint when a new
+// fp-relevant field was added without extending the list. promptTemplates
+// participates WITH its content: template text is part of the prompt, and an
+// edited template must invalidate the key even when the name stays the same.
+const FP_INERT_SETTINGS = new Set([
+    'enabled', 'collapsed', 'autoUpdate', 'autoUpdateUserPosts',
+    'stream', 'extraBody',
+    'launcherMode', 'fontFamily', 'fontSize',
+    'includeUser',
+    'soundEnabled', 'soundVolume', 'soundId', 'soundFiles',
+    'windowGeom', 'insecureHttpOrigins', 'debugMode',
+]);
+
 /**
- * Compact stringification of the fingerprint-relevant settings fields. Used
- * only as a cache-key suffix — must cover every settings.* field read by
- * buildGenerationFingerprintInput (lorebooks.js). When the user edits any of
- * these without bumping the epoch, the key changes and the cache misses.
+ * Compact stringification of the fingerprint-relevant settings shape. Used
+ * only as a cache-key suffix: when the user edits any fingerprint-relevant
+ * setting without bumping the epoch, the key changes and the cache misses
+ * (worst case of a wrong key is a recompute, never a stale fp).
  */
 function _fpSettingsKey(s) {
-    return [
-        s.apiSource, s.profileId, s.customEndpoint, s.customModel,
-        s.userCount, s.contextDepth, s.includeChatHistory, s.includePersona,
-        s.includeCharacterDescription, s.includePastComments, s.pastCommentsDepth,
-        // commentUserPosts changes WHICH past threads exist (user posts join
-        // the community-memory pool) — part of the prompt, so part of the key.
-        s.commentUserPosts,
-        // Image attach mode changes the imagesHash side of the fp.
-        s.includeImages,
-        // Media features change the contract text (prompt) and may append
-        // media to messages — both are generation inputs. Reaction emotes
-        // change the taught code list and the rendered chips. Rating reaches
-        // the provider requests (what gets attached).
-        s.mediaProvider, s.mediaStickers, s.mediaMemes, s.mediaRating,
-        s.gifMax, s.stickerMax, s.memeMax,
-        s.reactionEmotes, s.emoteSetId,
-        // Structured output changes the actual request (the schema replaces
-        // the assistant-role jailbreak prefill) — a feed generated under it
-        // must not be served from a pre-schema cache entry.
-        s.structuredOutput,
-        s.promptTemplate, s.enableJailbreakBlock,
-        s.jailbreakRole, s.jailbreakText,
-    ].join('|');
+    const parts = [];
+    for (const key of Object.keys(s)) {
+        if (FP_INERT_SETTINGS.has(key)) continue;
+        const value = JSON.stringify(s[key]);
+        parts.push(`${key}:${value ?? 'undefined'}`);
+    }
+    return parts.join('|');
 }
 
 /**
@@ -798,30 +832,16 @@ export async function generateFeed(targetMsgId, targetSwipeIdx, forceRegenerate 
 
         const fingerprintStartedAt = performance.now();
         signal?.throwIfAborted();
-        const generationInput = await buildCurrentFingerprintInput(settings, loreConfig, stylePrompt);
-        if (settings.includePastComments && !settings.noSaveMode) {
-            // The stored fp must reflect the threads INCLUDED IN THIS PROMPT:
-            // a changed/absent past-thread set is a different prompt, and the
-            // cache entry written below must not hit for another thread set.
-            generationInput.includePastComments = true;
-            generationInput.pastCommentsDepth = Number.isFinite(parseInt(settings.pastCommentsDepth))
-                ? Math.max(0, Math.min(10, parseInt(settings.pastCommentsDepth)))
-                : null;
-            generationInput.pastCommentsHash = computePastCommentsHash(resolvedMsgId);
-        } else {
-            generationInput.includePastComments = false;
-            generationInput.pastCommentsHash = '';
-        }
-        // Post images: plan (sync, no fetching) rides the fingerprint so a
-        // changed/removed attachment makes the cached feed soft-stale. The
-        // actual download happens after the cache check — a cache hit must not
-        // pay for image fetches. The plan is computed against the same
-        // profile data the fp input carries (profileApi/profileModel), keeping
-        // the fp-time and attach-time decisions identical.
-        const anchorMsg = ctx.chat?.[parseInt(resolvedMsgId)];
-        const imagePlan = planPostImages(anchorMsg, resolvedSwipeIdx, settings, {
-            api: generationInput.profileApi,
-            model: generationInput.profileModel,
+        // Shared fp-input tail with the render precheck (see buildGenerationInput):
+        // one function guarantees the precheck fp and this stored fp agree.
+        const { input: generationInput, imagePlan } = await buildGenerationInput({
+            settings,
+            loreConfig,
+            stylePrompt,
+            anchorMsgId: resolvedMsgId,
+            anchorSwipeIdx: resolvedSwipeIdx,
+            ctx,
+            media,
         });
         // Images present but not attached: one diagnostics line explains why
         // (the 'off' default is deliberate and stays silent — the confusing
@@ -829,8 +849,6 @@ export async function generateFeed(targetMsgId, targetSwipeIdx, forceRegenerate 
         if (imagePlan.images.length && !imagePlan.attach && settings.includeImages !== 'off') {
             recordEvent('log', `event=images_plan images=${imagePlan.images.length} attach=0 reason=${imagePlan.reason || 'unknown'}`);
         }
-        generationInput.imagesHash = imagePlan.hash;
-        generationInput.mediaHash = computeMediaHash(settings, media);
         markPhase('fingerprint', fingerprintStartedAt);
         if (!isEpochCurrent(epoch)) {
             trace('generateFeed: discarding stale result (epoch changed during fingerprint input resolution)');

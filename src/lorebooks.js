@@ -495,41 +495,26 @@ export function buildGenerationFingerprintInput(input = {}) {
     };
 }
 
-/** @param {unknown} input */
+/**
+ * Hash the normalized fingerprint input. DELEGATES normalization to
+ * buildGenerationFingerprintInput — there is exactly one normalizer, so the
+ * two builders can never drift apart (the flattened input shape returned by
+ * the input builder is also the shape callers pass here, and the builder
+ * reads it back through the same settings-facing fields).
+ * @param {unknown} input flattened, buildGenerationFingerprintInput-shaped input
+ */
 export function buildGenerationFingerprint(input) {
     const source = input && typeof input === 'object' ? input : {};
-    const contextDepth = typeof source.contextDepth === 'number' && Number.isFinite(source.contextDepth)
-        ? source.contextDepth
-        : null;
-    const parsedCount = parseInt(source.userCount);
-    const normalized = {
-        loreConfig: normalizeLoreConfig(source.loreConfig),
-        includeChatHistory: Boolean(source.includeChatHistory),
-        contextDepth,
-        includePersona: Boolean(source.includePersona),
-        includeCharacterDescription: Boolean(source.includeCharacterDescription),
-        includePastComments: Boolean(source.includePastComments),
-        pastCommentsDepth: typeof source.pastCommentsDepth === 'number' && Number.isFinite(source.pastCommentsDepth)
-            ? Math.max(0, Math.min(10, source.pastCommentsDepth))
-            : null,
-        pastCommentsHash: normalizeString(source.pastCommentsHash),
-        // See buildGenerationFingerprintInput: conditional so legacy inputs
-        // (and image-less posts) hash identically to before the feature.
-        ...(source.imagesHash ? { imagesHash: normalizeString(source.imagesHash) } : {}),
-        ...(source.mediaHash ? { mediaHash: normalizeString(source.mediaHash) } : {}),
-        promptTemplate: normalizeString(source.promptTemplate),
-        stylePrompt: normalizeString(source.stylePrompt),
-        userCount: Number.isFinite(parsedCount) && parsedCount !== 0 ? parsedCount : 5,
-        enableJailbreakBlock: Boolean(source.enableJailbreakBlock),
-        jailbreakRole: normalizeJailbreakRole(source.jailbreakRole),
-        jailbreakText: normalizeString(source.jailbreakText),
-        apiSource: normalizeString(source.apiSource),
-        profileId: normalizeString(source.profileId),
-        customEndpoint: normalizeString(source.customEndpoint),
-        customModel: normalizeString(source.customModel),
-        profileApi: normalizeString(source.profileApi),
-        profileModel: normalizeString(source.profileModel),
-    };
-
+    const normalized = buildGenerationFingerprintInput({
+        settings: source,
+        loreConfig: source.loreConfig,
+        stylePrompt: source.stylePrompt,
+        // Caller-computed content hashes ride the input builder's own slots.
+        pastCommentsHash: source.pastCommentsHash,
+        imagesHash: source.imagesHash,
+        mediaHash: source.mediaHash,
+        // Flattened profile fields ride the profile slot.
+        profile: { api: source.profileApi, model: source.profileModel },
+    });
     return `v1-${hashFingerprint(JSON.stringify(normalized))}`;
 }
