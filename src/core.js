@@ -815,86 +815,66 @@ export async function persistSettingsNow(operationKey = 'settings-save') {
     }
 }
 
-// ── Secure API Key Storage (localforage, NOT settings JSON) ──
-
-// In-memory mirror so reads don't await localforage on every access, and so a
-// fast-typed value is never lost to an out-of-order async completion.
-let _apiKeyCache = null;
-
-export async function getApiKey() {
-    if (_apiKeyCache !== null) return _apiKeyCache;
-    try {
-        _apiKeyCache = (await SillyTavern.libs.localforage.getItem(LF_API_KEY)) || '';
-        return _apiKeyCache;
-    } catch { return ''; }
+// ── Secure secret storage (localforage, NOT settings JSON) ──
+// One factory for every out-of-settings secret (extension API key, media
+// provider key): an in-memory mirror so reads don't await localforage on every
+// access and a fast-typed value is never lost to an out-of-order async
+// completion, plus a debounced persistent write — every keystroke would
+// otherwise fire an un-awaited setItem. flush() guarantees the final value
+// lands on blur / page-hide; reset() drops the mirror (onClean) so the next
+// read re-fetches localforage and a pending write can no longer resurrect a
+// deleted key.
+function createSecretStore(lfKey, { failMessage, failKey, label }) {
+    let cache = null;
+    const persist = debounce(async () => {
+        try {
+            if (cache) await SillyTavern.libs.localforage.setItem(lfKey, cache);
+            else await SillyTavern.libs.localforage.removeItem(lfKey);
+        } catch (cause) {
+            error(`${label} persistence failed:`, cause);
+            notifyUser('error', tr(failMessage, failKey), failKey);
+        }
+    }, 400);
+    return {
+        async get() {
+            if (cache !== null) return cache;
+            try {
+                cache = (await SillyTavern.libs.localforage.getItem(lfKey)) || '';
+                return cache;
+            } catch { return ''; }
+        },
+        set(key) {
+            cache = key || '';
+            persist();
+        },
+        flush() {
+            return persist.flush?.();
+        },
+        reset() {
+            cache = null;
+        },
+    };
 }
 
-// Debounced persistent write: every keystroke would otherwise fire an un-awaited
-// async setItem. flush() below guarantees the final value lands on blur / panel close.
-const _persistApiKey = debounce(async () => {
-    try {
-        const v = _apiKeyCache;
-        if (v) await SillyTavern.libs.localforage.setItem(LF_API_KEY, v);
-        else   await SillyTavern.libs.localforage.removeItem(LF_API_KEY);
-    } catch (cause) {
-        error('API key persistence failed:', cause);
-        notifyUser('error', tr('Could not save the API key.', 'dscomments.apiKey.saveError'), 'api-key-save');
-    }
-}, 400);
+const _apiKeyStore = createSecretStore(LF_API_KEY, {
+    failMessage: 'Could not save the API key.',
+    failKey: 'dscomments.apiKey.saveError',
+    label: 'API key',
+});
+export const getApiKey = _apiKeyStore.get;
+export const setApiKey = _apiKeyStore.set;
+export const flushApiKey = _apiKeyStore.flush;
+export const resetApiKeyCache = _apiKeyStore.reset;
 
-export function setApiKey(key) {
-    _apiKeyCache = key || '';
-    _persistApiKey();
-}
-
-/** Force the pending debounced key write immediately (blur / visibilitychange).
- *  Returns the flush result so callers/tests can await completion. */
-export function flushApiKey() {
-    return _persistApiKey.flush?.();
-}
-
-/** Drop the in-memory key mirror (onClean): the next getApiKey re-reads
- *  localforage, and the debounced write can no longer resurrect a deleted key. */
-export function resetApiKeyCache() {
-    _apiKeyCache = null;
-}
-
-// ── Media provider key storage (Giphy; same contract as LF_API_KEY) ──
-
-let _giphyKeyCache = null;
-
-export async function getGiphyKey() {
-    if (_giphyKeyCache !== null) return _giphyKeyCache;
-    try {
-        _giphyKeyCache = (await SillyTavern.libs.localforage.getItem(LF_GIPHY_KEY)) || '';
-        return _giphyKeyCache;
-    } catch { return ''; }
-}
-
-const _persistGiphyKey = debounce(async () => {
-    try {
-        if (_giphyKeyCache) await SillyTavern.libs.localforage.setItem(LF_GIPHY_KEY, _giphyKeyCache);
-        else await SillyTavern.libs.localforage.removeItem(LF_GIPHY_KEY);
-    } catch (cause) {
-        error('Giphy key persistence failed:', cause);
-        notifyUser('error', tr('Could not save the Giphy API key.', 'dscomments.media.keySaveError'), 'giphy-key-save');
-    }
-}, 400);
-
-export function setGiphyKey(key) {
-    _giphyKeyCache = key || '';
-    _persistGiphyKey();
-}
-
-/** Flush the pending giphy-key write (blur / visibilitychange). */
-export function flushGiphyKey() {
-    return _persistGiphyKey.flush?.();
-}
-
-/** Drop the in-memory Giphy key mirror (onClean) — same contract as resetApiKeyCache. */
-export function resetGiphyKeyCache() {
-    _giphyKeyCache = null;
-}
+const _giphyKeyStore = createSecretStore(LF_GIPHY_KEY, {
+    failMessage: 'Could not save the Giphy API key.',
+    failKey: 'dscomments.media.keySaveError',
+    label: 'Giphy key',
+});
+export const getGiphyKey = _giphyKeyStore.get;
+export const setGiphyKey = _giphyKeyStore.set;
+export const flushGiphyKey = _giphyKeyStore.flush;
+export const resetGiphyKeyCache = _giphyKeyStore.reset;
 
 // ── Network helper: fetch with a hard timeout ──
 // External CDN/API hangs must never stall a generation phase until the
