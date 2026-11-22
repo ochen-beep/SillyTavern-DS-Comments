@@ -438,7 +438,7 @@ test('scroll-follow resumes after the reopen window expires (mobile regression)'
 // ── Simplified sync contract (2026-07-26) ──
 // Chat is the source of truth. Scroll-follow is the primary restore path and
 // must NOT be starved by long nav locks. MESSAGE_SWIPED remains the canonical
-// swipe path. See the simplified-sync contract in src/ui/st-swipe-bridge.js (file header).
+// swipe path; the feed gestures restore cached swipes locally (simplified sync).
 
 test('scroll observer restores cache after the nav lock has expired (chat is source of truth)', async () => {
     const ctx = getCtx();

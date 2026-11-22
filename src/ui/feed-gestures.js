@@ -7,20 +7,19 @@
  * The dominant axis is decided by the first ~8px of motion.
  *
  * Simplified sync model: the horizontal swipe restores the
- * adjacent swipe's cached commentary LOCALLY via selectCommentaryTarget. It
- * does not call the ST swipe bridge — bidirectional ST swipe mutation from
- * the panel is deferred behind an explicit feature flag (see
- * st-swipe-bridge.js) so core sync correctness never depends on /script.js
- * being loaded. The chat is the source of truth for the current swipe; the
- * MESSAGE_SWIPED handler in events.js remains the canonical chat → feed path.
+ * adjacent swipe's cached commentary LOCALLY via selectCommentaryTarget — the
+ * chat is the source of truth for the current swipe, and core sync correctness
+ * never depends on /script.js being loaded. The MESSAGE_SWIPED handler in
+ * events.js remains the canonical chat → feed path. (The old feed→ST swipe
+ * bridge module is gone: re-enabling bidirectional ST mutation from the panel
+ * is future work behind an explicit feature flag — edge cases are listed in
+ * the git history of the removed st-swipe-bridge.js.)
  */
 
 import { state, getCtx, aiPostIndices, trace, tr } from '../core.js';
 import {
     selectCommentaryTarget, updatePostIndicator,
 } from '../cache.js';
-// The ST swipe bridge is intentionally deferred (see st-swipe-bridge.js); it is
-// not imported here. Re-enabling bidirectional ST mutation is future work.
 
 const PULL_THRESHOLD = 48;     // px of vertical pull before triggering
 const SWIPE_THRESHOLD = 52;    // px of horizontal swipe before triggering

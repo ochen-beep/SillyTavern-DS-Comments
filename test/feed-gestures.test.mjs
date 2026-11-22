@@ -24,7 +24,6 @@ import {
 import { _seedSaveCache, _resetFeedFileStore } from '../src/feed-file-store.js';
 import { initFeedController } from '../src/ui/feed-controller.js';
 import { initFeedGestures, _testGoToAdjacentPost, _testGoToAdjacentSwipe } from '../src/ui/feed-gestures.js';
-import { _testInject } from '../src/ui/st-swipe-bridge.js';
 
 let feed;
 
@@ -45,7 +44,6 @@ beforeEach(() => {
     document.getElementById = (id) => (id === 'dscFeed' ? feed : null);
     initFeedController({ generateFeed: () => {} });
     initCacheRestore({ getGenerationFingerprint: async () => 'fp-current' });
-    _testInject(null);   // reset swipe mock
 });
 
 /**
@@ -180,21 +178,13 @@ function setupMultiSwipePost() {
     state.currentSwipeIdx = 0;
 }
 
-test('horizontal swipe restores the next cached swipe locally (no bridge)', async () => {
+test('horizontal swipe restores the next cached swipe locally', async () => {
     setupMultiSwipePost();
     _seedSaveCache({
         '0': { '1': { html: '<p>swipe-1 comments</p>', timestamp: 1, generationFp: 'fp-current' } },
     });
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(1);   // swipe 0 → 1
 
-    assert.equal(bridgeCalls.length, 0, 'simplified mode must NOT call ST swipe()');
     assert.equal(state.currentSwipeIdx, 1, 'local restore advances currentSwipeIdx');
     assert.match(feed.innerHTML, /swipe-1 comments/);
 });
@@ -206,16 +196,8 @@ test('horizontal swipe back restores the previous cached swipe locally', async (
     _seedSaveCache({
         '0': { '1': { html: '<p>swipe-1 comments</p>', timestamp: 1, generationFp: 'fp-current' } },
     });
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(-1);  // swipe 2 → 1
 
-    assert.equal(bridgeCalls.length, 0, 'simplified mode must NOT call ST swipe()');
     assert.equal(state.currentSwipeIdx, 1);
     assert.match(feed.innerHTML, /swipe-1 comments/);
 });
@@ -224,16 +206,8 @@ test('horizontal swipe at the first swipe is a no-op (edge guard)', async () => 
     setupMultiSwipePost();
     state.currentSwipeIdx = 0;
 
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(-1);  // dir=-1 at swipe 0: already at edge
 
-    assert.equal(bridgeCalls.length, 0, 'swipe() should NOT be called at the first swipe boundary');
     assert.equal(state.currentSwipeIdx, 0);
 });
 
@@ -242,16 +216,8 @@ test('horizontal swipe at the last swipe is a no-op (edge guard)', async () => {
     getCtx().chat[0].swipe_id = 2;
     state.currentSwipeIdx = 2;
 
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(1);   // dir=+1 at last swipe: already at edge
 
-    assert.equal(bridgeCalls.length, 0, 'swipe() should NOT be called at the last swipe boundary');
     assert.equal(state.currentSwipeIdx, 2);
 });
 
@@ -260,16 +226,8 @@ test('horizontal swipe to an uncached adjacent swipe shows the empty CTA', async
     state.currentSwipeIdx = 0;
     feed.innerHTML = '<p>previous swipe commentary</p>';
 
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(1);   // swipe 0 → 1 (uncached)
 
-    assert.equal(bridgeCalls.length, 0);
     assert.equal(state.currentSwipeIdx, 1, 'position still advances to show the empty CTA');
     assert.match(feed.innerHTML, /dscEmptyGenerate/);
     assert.doesNotMatch(feed.innerHTML, /previous swipe commentary/);
@@ -299,16 +257,8 @@ test('horizontal swipe is a no-op in noSaveMode', async () => {
     state.settings.noSaveMode = true;
     setupMultiSwipePost();
 
-    const bridgeCalls = [];
-    _testInject({
-        swipe: async () => { bridgeCalls.push('called'); },
-        SWIPE_DIRECTION: { LEFT: 'LEFT', RIGHT: 'RIGHT' },
-        SWIPE_SOURCE: { SWIPE_PICKER: 'SWIPE_PICKER' },
-    });
-
     await _testGoToAdjacentSwipe(1);
 
-    assert.equal(bridgeCalls.length, 0, 'swipe() should NOT be called in noSaveMode');
     assert.equal(state.currentSwipeIdx, 0, 'noSaveMode leaves the swipe pointer untouched');
 });
 
