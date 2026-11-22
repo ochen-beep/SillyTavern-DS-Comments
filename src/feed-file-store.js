@@ -228,8 +228,17 @@ function btoaNodeSafe(str) {
     return Buffer.from(str, 'binary').toString('base64');
 }
 
-// btoa chokes on non-Latin1 (Russian HTML); encode UTF-8 bytes first.
-const textToBase64 = (text) => btoaNodeSafe(unescape(encodeURIComponent(String(text))));
+// btoa chokes on non-Latin1 (Russian HTML): encode UTF-8 bytes first. Chunked
+// String.fromCharCode keeps the argument list inside the engine's stack limit
+// for megabyte-sized feeds.
+function textToBase64(text) {
+    const bytes = new TextEncoder().encode(String(text));
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoaNodeSafe(binary);
+}
 
 // ── Mirror ──
 
