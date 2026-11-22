@@ -283,9 +283,11 @@ function _pushDebugLog(level, args) {
 
 export function dumpDebugLog() {
     if (!state.settings?.debugMode) {
-        return '(дебаг-лог пуст: Debug-режим выключен)';
+        return tr('debug log is empty: Debug mode is off', 'dscomments.debug.logEmptyOff');
     }
-    return _debugLog.length ? _debugLog.join('\n') : '(дебаг-лог пуст — log/warn/error ещё не вызывались в этой сессии)';
+    return _debugLog.length
+        ? _debugLog.join('\n')
+        : tr('debug log is empty — no log/warn/error calls happened in this session yet', 'dscomments.debug.logEmptyNoCalls');
 }
 
 export function clearDebugLog() {
@@ -645,20 +647,20 @@ export function recordWipe(detail) {
         if (!state.settings?.debugMode) return;   // capture only when the probe is on
         _wipeCount++;
         _lastWipe = { ts: _probeTs(), detail: `#${_wipeCount} ${detail}` };
-        console.warn('[DS Comments] PROBE: стёрты комментарии -> выгрузи лог кнопкой', detail);
+        console.warn(`[DS Comments] PROBE: ${tr('commentary wiped -> export the log via the button', 'dscomments.debug.wipeProbeConsole')}`, detail);
     } catch { /* probe */ }
 }
 
 export function dumpRestoreLog() {
     if (!state.settings?.debugMode) {
-        return 'Debug-режим выключен — события не фиксировались. Включи галочку «Debug-режим» в разделе «Удаление кэша», воспроизведи баг и снова выгрузи лог.';
+        return tr('Debug mode is off — events were not captured. Enable "Debug mode" in the "Cache deletion" section, reproduce the bug and export the log again.', 'dscomments.debug.restoreLogOff');
     }
     const wipe = _lastWipe
-        ? `=== ПОСЛЕДНЕЕ СТИРАНИЕ РЕАЛЬНЫХ КОММЕНТАРИЕВ (всего ${_wipeCount}) ===\n${_lastWipe.ts} ${_lastWipe.detail}\n===\n\n`
-        : '(стираний реальных комментариев не зафиксировано)\n\n';
+        ? `=== ${tr('LAST WIPE OF REAL COMMENTARY ({count} total)', 'dscomments.debug.lastWipeHeader').replace('{count}', String(_wipeCount))} ===\n${_lastWipe.ts} ${_lastWipe.detail}\n===\n\n`
+        : `${tr('(no wipes of real commentary recorded)', 'dscomments.debug.noWipes')}\n\n`;
     return wipe + (_restoreLog.length
         ? _restoreLog.join('\n')
-        : '(лог восстановлений пуст - restore ещё не запускался в этой сессии)');
+        : tr('(restore log is empty - restore has not run in this session yet)', 'dscomments.debug.restoreLogEmpty'));
 }
 
 export function clearRestoreLog() { _restoreLog.length = 0; _lastWipe = null; _wipeCount = 0; }

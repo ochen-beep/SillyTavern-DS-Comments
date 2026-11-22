@@ -203,6 +203,7 @@ const permanentRegistrations = createPermanentRegistrationController({
     buildSlashCommand,
     debugDefinitions: getDebugDefinitions,
     warn,
+    tr,
 });
 
 async function init(isCancelled) {
@@ -904,64 +905,67 @@ function getDebugDefinitions() {
     return [
         {
             id: 'dscomments_clear_cache',
-            name: 'Очистить кэш DS Comments',
-            description: 'Удалить кэш комментариев текущего чата (адаптер)',
+            name: tr('Clear DS Comments cache', 'dscomments.debugMenu.clearCacheName'),
+            description: tr('Delete the commentary cache of the current chat (adapter)', 'dscomments.debugMenu.clearCacheDesc'),
             callback: async () => {
                 abortActiveGeneration();
                 clearFeed();
                 setFeedText('');
-                return { ok: true, message: 'Кэш DS Comments очищен (текущий чат).' };
+                return { ok: true, message: tr('DS Comments cache cleared (current chat).', 'dscomments.debugMenu.cacheCleared') };
             },
         },
         {
             id: 'dscomments_cache_info',
-            name: 'Информация о кэше DS Comments',
-            description: 'Статистика кэша',
+            name: tr('DS Comments cache info', 'dscomments.debugMenu.cacheInfoName'),
+            description: tr('Cache statistics', 'dscomments.debugMenu.cacheInfoDesc'),
             callback: () => {
                 const snap = feedStoreSnapshot();
-                if (!snap?.loaded) return { ok: true, message: 'Кэш не загружен (нет активного чата).' };
+                if (!snap?.loaded) return { ok: true, message: tr('Cache not loaded (no active chat).', 'dscomments.debugMenu.cacheNotLoaded') };
                 const entries = Object.keys(snap.entries).length;
-                return { ok: true, message: `Файл: ${snap.key}, записей: ${entries}, текущий: #${state.currentPostId ?? 'нет'}[${state.currentSwipeIdx}]` };
+                return { ok: true, message: tr('File: {file}, entries: {count}, current: #{id}[{swipe}]', 'dscomments.debugMenu.cacheInfo')
+                    .replace('{file}', snap.key).replace('{count}', String(entries))
+                    .replace('{id}', state.currentPostId ?? 'none').replace('{swipe}', String(state.currentSwipeIdx)) };
             },
         },
         {
             id: 'dscomments_custom_endpoint_log',
-            name: 'DS Comments: последний запрос кастомного эндпоинта',
-            description: 'Показать последний запрос/ответ для отладки',
+            name: tr('DS Comments: last custom endpoint request', 'dscomments.debugMenu.endpointLogName'),
+            description: tr('Show the last request/response for debugging', 'dscomments.debugMenu.endpointLogDesc'),
             callback: () => {
                 const d = lastCustomEndpointDebug;
-                if (!d.request && !d.response && !d.error) return { ok: true, message: 'Запросов к кастомному эндпоинту ещё не было.' };
+                if (!d.request && !d.response && !d.error) return { ok: true, message: tr('No custom endpoint requests yet.', 'dscomments.debugMenu.endpointNoRequests') };
                 const lines = [];
                 if (d.request) {
                     lines.push(`→ URL: ${d.request.url}`);
-                    lines.push(`  Модель: ${d.request.model}`);
+                    lines.push(`  ${tr('Model:', 'dscomments.debugMenu.modelLabel')} ${d.request.model}`);
                     if (Array.isArray(d.request.messages)) {
-                        lines.push(`  Сообщений: ${d.request.messages.length}`);
+                        lines.push(`  ${tr('Messages:', 'dscomments.debugMenu.messagesLabel')} ${d.request.messages.length}`);
                     } else if (Array.isArray(d.request.messageChars)) {
-                        lines.push(`  Сообщений: ${d.request.messageChars.length} (объём, зн.: ${d.request.messageChars.join('/')})`);
-                        lines.push('  Полные тела запроса доступны только в Debug-режиме (настройки расширения).');
+                        lines.push(`  ${tr('Messages:', 'dscomments.debugMenu.messagesLabel')} ${d.request.messageChars.length} (${tr('size, chars:', 'dscomments.debugMenu.sizeLabel')} ${d.request.messageChars.join('/')})`);
+                        lines.push(tr('Full request bodies are only kept in Debug mode (extension settings).', 'dscomments.debugMenu.fullBodiesHint'));
                     }
                 }
                 if (d.response) {
-                    lines.push(`← Статус: ${d.response.status} (${d.response.durationMs}ms)`);
+                    lines.push(`← ${tr('Status:', 'dscomments.debugMenu.statusLabel')} ${d.response.status} (${d.response.durationMs}ms)`);
                     if (typeof d.response.textChars === 'number' && d.response.text === undefined) {
-                        lines.push(`  Ответ: ${d.response.textChars} зн. (полный текст — в Debug-режиме)`);
+                        lines.push(`  ${tr('Response:', 'dscomments.debugMenu.responseLabel')} ${d.response.textChars} ${tr('chars (full text — in Debug mode)', 'dscomments.debugMenu.responseTextChars')}`);
                     }
                 }
-                if (d.error) lines.push(`✗ Ошибка: ${d.error.message}`);
+                if (d.error) lines.push(`✗ ${tr('Error:', 'dscomments.debugMenu.errorLabel')} ${d.error.message}`);
                 return { ok: true, message: lines.join('\n') };
             },
         },
         {
             id: 'dscomments_pinned_info',
-            name: 'DS Comments: состояние pinned-фидов',
-            description: 'Показать state.pinnedFeeds для отладки noSaveMode',
+            name: tr('DS Comments: pinned feeds state', 'dscomments.debugMenu.pinnedInfoName'),
+            description: tr('Show state.pinnedFeeds for noSaveMode debugging', 'dscomments.debugMenu.pinnedInfoDesc'),
             callback: () => {
                 const map = state.pinnedFeeds;
                 if (!map || map.size === 0) {
-                    return { ok: true, message: `pinnedFeeds пуст. noSaveMode=${state.settings.noSaveMode}.` };
+                    return { ok: true, message: tr('pinnedFeeds is empty. noSaveMode={mode}.', 'dscomments.debugMenu.pinnedEmpty').replace('{mode}', String(state.settings.noSaveMode)) };
                 }
-                const lines = [`pinnedFeeds (${map.size} ${map.size === 1 ? 'запись' : 'записей'}), noSaveMode=${state.settings.noSaveMode}:`];
+                const lines = [tr('pinnedFeeds ({count} entries), noSaveMode={mode}:', 'dscomments.debugMenu.pinnedList')
+                    .replace('{count}', String(map.size)).replace('{mode}', String(state.settings.noSaveMode))];
                 for (const [chatId, feed] of map.entries()) {
                     lines.push(`  chat ${chatId}: #${feed.msgId}[${feed.swipeIdx}] (${feed.html.length} chars, ${new Date(feed.ts).toLocaleTimeString()})`);
                 }
@@ -970,27 +974,27 @@ function getDebugDefinitions() {
         },
         {
             id: 'dscomments_restore_log',
-            name: 'DS Comments: лог восстановлений фида',
-            description: 'Зонд: последние решения restore (расследование потери комментариев на мобиле)',
+            name: tr('DS Comments: feed restore log', 'dscomments.debugMenu.restoreLogName'),
+            description: tr('Probe: latest restore decisions (mobile feed-loss investigation)', 'dscomments.debugMenu.restoreLogDesc'),
             callback: () => ({ ok: true, message: dumpRestoreLog() }),
         },
         {
             id: 'dscomments_restore_log_clear',
-            name: 'DS Comments: очистить лог восстановлений',
-            description: 'Очистить буфер зонда restore',
-            callback: () => { clearRestoreLog(); return { ok: true, message: 'Лог восстановлений очищен.' }; },
+            name: tr('DS Comments: clear the restore log', 'dscomments.debugMenu.restoreLogClearName'),
+            description: tr('Clear the restore probe buffer', 'dscomments.debugMenu.restoreLogClearDesc'),
+            callback: () => { clearRestoreLog(); return { ok: true, message: tr('Restore log cleared.', 'dscomments.debugMenu.restoreLogCleared') }; },
         },
         {
             id: 'dscomments_debug_log',
-            name: 'DS Comments: полный дебаг-лог',
-            description: 'Полный лог log/warn/error расширения + последняя генерация (промпты/ответ). Включите Debug-режим в настройках.',
+            name: tr('DS Comments: full debug log', 'dscomments.debugMenu.debugLogName'),
+            description: tr('Full log/warn/error log of the extension + last generation (prompts/response). Enable Debug mode in settings.', 'dscomments.debugMenu.debugLogDesc'),
             callback: () => ({ ok: true, message: dumpDebugLog() }),
         },
         {
             id: 'dscomments_debug_log_clear',
-            name: 'DS Comments: очистить дебаг-лог',
-            description: 'Очистить буфер полного лога и слоты последней генерации',
-            callback: () => { clearDebugLog(); return { ok: true, message: 'Дебаг-лог очищен.' }; },
+            name: tr('DS Comments: clear the debug log', 'dscomments.debugMenu.debugLogClearName'),
+            description: tr('Clear the full log buffer and the last-generation slots', 'dscomments.debugMenu.debugLogClearDesc'),
+            callback: () => { clearDebugLog(); return { ok: true, message: tr('Debug log cleared.', 'dscomments.debugMenu.debugLogCleared') }; },
         },
     ];
 }

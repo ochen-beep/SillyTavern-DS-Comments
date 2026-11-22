@@ -16,6 +16,7 @@ export function createPermanentRegistrationController({
     buildSlashCommand,
     debugDefinitions,
     warn,
+    tr = (fallback) => fallback,
 }) {
     let slashRegistered = false;
     const registeredDebugNames = new Set();
@@ -48,7 +49,8 @@ export function createPermanentRegistrationController({
         console.log(`[DS Comments] ${name}:`, message || result);
         const toastr = globalThis.toastr;
         if (message && toastr?.info) {
-            toastr.info(message.length > 400 ? `${message.slice(0, 400)} … (полный вывод в консоли)` : message, name);
+            const tail = tr('… (full output in the console)', 'dscomments.debug.fullInConsole');
+            toastr.info(message.length > 400 ? `${message.slice(0, 400)} ${tail}` : message, name);
         }
     }
 

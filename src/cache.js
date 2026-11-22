@@ -111,7 +111,7 @@ export async function selectCommentaryTarget(msgId, swipeIdx, options = {}) {
         && (Array.isArray(message.swipes) ? message.swipes[sidx] !== undefined : sidx === 0);
     if (!eligible) {
         const reason = explainReject({ msgId: mid, swipeIdx: sidx }, ctxSnapshot);
-        pushRestoreLog('select', `#${mid}[${sidx}] НЕ eligible->missing (source=${source}) ${reason}`);
+        pushRestoreLog('select', `#${mid}[${sidx}] not eligible->missing (source=${source}) ${reason}`);
         logRestoreOutcome({ msgId: mid, swipeIdx: sidx }, source, 'invalid-target', `reason=${reason}`);
         return result('missing');
     }
@@ -153,7 +153,7 @@ export async function selectCommentaryTarget(msgId, swipeIdx, options = {}) {
 
         // No cached feed for this post → empty window with the "Generate" CTA.
         if (!entry?.html) {
-            pushRestoreLog('select', `#${mid}[${sidx}] MISSING->пусто (source=${source}) priorContent=${wipedReal} записи в кэше нет`);
+            pushRestoreLog('select', `#${mid}[${sidx}] MISSING->empty (source=${source}) priorContent=${wipedReal} no cache entry`);
             logRestoreOutcome({ msgId: mid, swipeIdx: sidx }, source, 'missing', `priorContent=${wipedReal}`);
             if (wipedReal) recordWipe(`MISSING #${mid}[${sidx}] source=${source} записи нет, но до этого показывались комментарии`);
             return result('missing');
@@ -173,7 +173,7 @@ export async function selectCommentaryTarget(msgId, swipeIdx, options = {}) {
         } else {
             // Soft mismatch: show the cache but surface why it drifted, so the
             // user can regenerate explicitly if they want a context-matched feed.
-            pushRestoreLog('select', `#${mid}[${sidx}] SOFT-STALE показан кэш (source=${source}) entryFp=${fpShort(entry.generationFp)} nowFp=${fpShort(generationFp)} fpResolved=${fingerprintResolved} | ${getLastFpDiag()}`);
+            pushRestoreLog('select', `#${mid}[${sidx}] SOFT-STALE cache shown (source=${source}) entryFp=${fpShort(entry.generationFp)} nowFp=${fpShort(generationFp)} fpResolved=${fingerprintResolved} | ${getLastFpDiag()}`);
             logRestoreOutcome({ msgId: mid, swipeIdx: sidx }, source, 'soft-stale', `fpResolved=${fingerprintResolved}`);
         }
         return result(status);
@@ -210,13 +210,13 @@ function explainReject(target, ctx) {
     if (!Number.isInteger(messageIdx) || !Number.isInteger(parsedSwipeIdx) || parsedSwipeIdx < 0)
         return `bad idx #${mid}[${parsedSwipeIdx}]`;
     const message = ctx.chat?.[messageIdx];
-    if (!message) return `нет сообщения #${mid}`;
-    if (!isCommentaryDisplayEligible(message)) return `не eligible #${mid}`;
+    if (!message) return `no message #${mid}`;
+    if (!isCommentaryDisplayEligible(message)) return `not eligible #${mid}`;
     const actualSwipe = getMessageSwipeIdx(mid);
-    if (actualSwipe !== parsedSwipeIdx) return `swipe рассинхрон: target=${parsedSwipeIdx} ≠ swipe_id=${actualSwipe}`;
+    if (actualSwipe !== parsedSwipeIdx) return `swipe mismatch: target=${parsedSwipeIdx} != swipe_id=${actualSwipe}`;
     if (Array.isArray(message.swipes) ? message.swipes[parsedSwipeIdx] === undefined : parsedSwipeIdx !== 0)
-        return `нет свайпа ${parsedSwipeIdx} у #${mid}`;
-    return 'неизвестно';
+        return `no swipe ${parsedSwipeIdx} on #${mid}`;
+    return 'unknown';
 }
 
 function resolveBestVisibleChatTarget(ctx = getCtx()) {
@@ -279,36 +279,36 @@ export function resolvePreferredCommentaryTarget() {
     const visible = resolveBestVisibleChatTarget(ctx);
     const visibleN = normalizeEligibleCurrentTarget(visible, ctx);
     if (visibleN) {
-        pushRestoreLog('resolve', `visible принят: #${visibleN.msgId}[${visibleN.swipeIdx}]`);
+        pushRestoreLog('resolve', `visible accepted: #${visibleN.msgId}[${visibleN.swipeIdx}]`);
         return visibleN;
     }
     rejects.push(visible
         ? `visible(#${visible.msgId}[${visible.swipeIdx}])=${explainReject(visible, ctx)}`
-        : 'visible отсутствует');
+        : 'no visible post');
 
     if (state.currentChatId === ctx.chatId) {
         const stateTarget = { msgId: state.currentPostId, swipeIdx: state.currentSwipeIdx };
         const selected = normalizeEligibleCurrentTarget(stateTarget, ctx);
         if (selected) {
-            pushRestoreLog('resolve', `state принят (fallback): #${selected.msgId}[${selected.swipeIdx}] | ${rejects.join('; ')}`);
+            pushRestoreLog('resolve', `state accepted (fallback): #${selected.msgId}[${selected.swipeIdx}] | ${rejects.join('; ')}`);
             return selected;
         }
         rejects.push(`state(#${state.currentPostId}[${state.currentSwipeIdx}])=${explainReject(stateTarget, ctx)}`);
     } else {
-        rejects.push(`state: currentChatId=${state.currentChatId}≠ctx=${ctx.chatId}`);
+        rejects.push(`state: currentChatId=${state.currentChatId}!=ctx=${ctx.chatId}`);
     }
 
     const last = resolveLastCommentablePost();
     const lastN = normalizeEligibleCurrentTarget(last, ctx);
     if (lastN) {
-        pushRestoreLog('resolve', `lastAIPost fallback принят: #${lastN.msgId}[${lastN.swipeIdx}] | ${rejects.join('; ')}`);
+        pushRestoreLog('resolve', `lastAIPost fallback accepted: #${lastN.msgId}[${lastN.swipeIdx}] | ${rejects.join('; ')}`);
         return lastN;
     }
     rejects.push(last
         ? `lastAIPost(#${last.msgId}[${last.swipeIdx}])=${explainReject(last, ctx)}`
-        : 'lastAIPost отсутствует');
+        : 'no lastAIPost');
 
-    pushRestoreLog('resolve', `ТАРГЕТ НЕ НАЙДЕН | ${rejects.join('; ')}`);
+    pushRestoreLog('resolve', `TARGET NOT FOUND | ${rejects.join('; ')}`);
     return null;
 }
 
@@ -339,10 +339,10 @@ export async function restoreForCurrentChatPost() {
                 state.currentSwipeIdx = 0;
                 const wipedReal = feedShowsRealCommentary();
                 showFeedHtml('');
-                pushRestoreLog('resolve', `NO-TARGET (reopen) -> пусто; currentChatId=${state.currentChatId}`);
+                pushRestoreLog('resolve', `NO-TARGET (reopen) -> empty; currentChatId=${state.currentChatId}`);
                 recordEvent('log', `event=restore source=reopen status=no-target chat=${ctx.chatId || 'none'} priorContent=${wipedReal}`);
                 if (wipedReal) {
-                    recordWipe(`NO-TARGET (reopen) currentChatId=${state.currentChatId} - таргет не найден, стёрто то, что было`);
+                    recordWipe(`NO-TARGET (reopen) currentChatId=${state.currentChatId} - target not found, wiped what was shown`);
                     recordEvent('log', `event=restore_wipe source=reopen chat=${ctx.chatId || 'none'} reason=no-target`);
                 }
             }

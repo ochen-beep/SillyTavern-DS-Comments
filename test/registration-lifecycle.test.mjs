@@ -220,7 +220,7 @@ test('long debug results are truncated in the toastr preview only', async () => 
         assert.equal(result.message.length, 1000, 'full result is untouched');
         assert.ok(logs.some(l => l.length >= 1000), 'console receives the full text');
         assert.ok(toasts[0].msg.length < longMessage.length, 'toastr preview is truncated');
-        assert.match(toasts[0].msg, /полный вывод в консоли/);
+        assert.match(toasts[0].msg, /full output in the console/);
     } finally {
         console.log = origLog;
         delete globalThis.toastr;

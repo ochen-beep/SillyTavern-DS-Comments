@@ -63,7 +63,7 @@ test('nothing captured when debugMode off', () => {
     warn('also');
     error('gone');
     const dump = dumpDebugLog();
-    assert.equal(dump, '(дебаг-лог пуст: Debug-режим выключен)');
+    assert.equal(dump, 'debug log is empty: Debug mode is off');
     assert.ok(!dump.includes('should'));
 });
 
@@ -114,7 +114,7 @@ test('ring-buffer caps at 200 entries (oldest evicted)', () => {
 test('clearDebugLog empties buffer', () => {
     log('before');
     clearDebugLog();
-    assert.equal(dumpDebugLog(), '(дебаг-лог пуст — log/warn/error ещё не вызывались в этой сессии)');
+    assert.equal(dumpDebugLog(), 'debug log is empty — no log/warn/error calls happened in this session yet');
 });
 
 // ── large object is truncated ──

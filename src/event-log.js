@@ -17,7 +17,7 @@
  * still goes to console + the in-memory ring); recordEvent() only persists.
  */
 
-import { debounce, warn, LF_EVENTLOG, registerDiagnosticSessionProvider, registerEventLogLoadedProvider } from './core.js';
+import { debounce, warn, tr, LF_EVENTLOG, registerDiagnosticSessionProvider, registerEventLogLoadedProvider } from './core.js';
 
 const MAX_EVENTS = 150;
 const MAX_EVENT_CHARS = 1200;
@@ -155,7 +155,9 @@ export async function clearEventLog() {
 
 /** Newline-joined dump for the diagnostic export. */
 export function dumpEventLog() {
-    return _eventLog.length ? _eventLog.join('\n') : '(события не зафиксированы)';
+    return _eventLog.length
+        ? _eventLog.join('\n')
+        : tr('(no events recorded)', 'dscomments.debug.eventLogEmpty');
 }
 
 // Test-only: drop in-memory state between cases.

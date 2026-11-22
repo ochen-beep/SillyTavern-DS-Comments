@@ -74,7 +74,7 @@ test('clearEventLog cancels pending persistence and removes the record', async (
     await clearEventLog();
     await settle();
     assert.equal(forage.store.has(LF_EVENTLOG), false);
-    assert.equal(dumpEventLog(), '(события не зафиксированы)');
+    assert.equal(dumpEventLog(), '(no events recorded)');
 });
 
 test('event log keeps only the newest 150 events', async () => {
