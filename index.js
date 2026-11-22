@@ -624,8 +624,6 @@ export function handleSettingsChange(el) {
     const cfg = FIELD_MAP[el.id];
     if (!cfg) return;
     if (el.id === 'dsc_apikey') { flushApiKey(); return; }
-    if (el.id === 'dsc_media_provider') syncSettingsSections();
-    if (el.id === 'dsc_media_memes') syncSettingsSections();
     if (el.id === 'dsc_template') {
         state.settings.promptTemplate = el.value;
         saveSettings();
@@ -658,14 +656,18 @@ export function handleSettingsChange(el) {
     }
     saveSettings();
 
-    // Section visibility follow-ups
+    // Section visibility follow-ups — ALL of them run AFTER the state write
+    // above: an earlier syncSettingsSections call read the PREVIOUS state and
+    // left the dependent field one toggle behind (memes/provider caps).
     if (el.id === 'dsc_hist') syncSettingsSections();
     if (el.id === 'dsc_pastcom') syncSettingsSections();
     if (el.id === 'dsc_userposts') syncSettingsSections();
     if (el.id === 'dsc_jb_enable') syncSettingsSections();
     // reaction emotes: the 7TV set-id field rides this toggle
     if (el.id === 'dsc_reaction_emotes') syncSettingsSections();
-    // stickers: the per-generation cap rides the feature toggle
+    // media provider body and the per-generation caps ride their toggles
+    if (el.id === 'dsc_media_provider') syncSettingsSections();
+    if (el.id === 'dsc_media_memes') syncSettingsSections();
     if (el.id === 'dsc_media_stickers') syncSettingsSections();
     if (el.id === 'dsc_sound_enable') {
         document.getElementById('dsc_sound_body').hidden = !el.checked;
