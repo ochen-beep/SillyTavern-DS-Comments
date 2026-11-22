@@ -244,8 +244,8 @@ export function updateMediaVisibility() {
     const memeMaxGroup = document.getElementById('dsc_meme_max_group');
     if (memeMaxGroup) memeMaxGroup.hidden = state.settings.mediaMemes !== true;
     // stickers: same pattern — the cap is meaningless while stickers are off
-    const stickerMax = document.getElementById('dsc_sticker_max');
-    if (stickerMax) stickerMax.hidden = state.settings.mediaStickers !== true;
+    const stickerMaxGroup = document.getElementById('dsc_sticker_max_group');
+    if (stickerMaxGroup) stickerMaxGroup.hidden = state.settings.mediaStickers !== true;
 }
 
 async function syncMediaKeyFields() {
