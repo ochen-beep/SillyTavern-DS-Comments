@@ -368,7 +368,7 @@ export function renderMessages(messages) {
                 const code = String(r.emoji || '').replace(/^:|:$/g, '');
                 const emoteUrl = getEmoteUrl(code);
                 const emojiHtml = emoteUrl
-                    ? `<span class="dsc_reaction_emoji" data-dsc-emote-code="${escapeHtml(code)}" data-dsc-emote-alt="${escapeHtml(code)}"></span>`
+                    ? `<span class="dsc_reaction_emoji" data-dsc-emote-code="${escapeHtml(code)}"></span>`
                     : `<span class="dsc_reaction_emoji">${escapeHtml(r.emoji)}</span>`;
                 return `<span class="dsc_reaction">${emojiHtml}${r.count ? `<span class="dsc_reaction_count">${escapeHtml(r.count)}</span>` : ''}</span>`;
             }).join('');
