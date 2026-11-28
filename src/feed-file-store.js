@@ -31,7 +31,7 @@
  * pending write via flushPendingUpload() so nothing is lost or resurrected.
  */
 
-import { state, getCtx, trace, warn, error, tr, META_KEY, observePersistence, registerFeedStoreSnapshot, registerFeedStoreDiagnostics } from './core.js';
+import { state, getCtx, trace, warn, error, tr, notifyUser, META_KEY, observePersistence, registerFeedStoreSnapshot, registerFeedStoreDiagnostics } from './core.js';
 import { recordEvent } from './event-log.js';
 import { uploadUserFile, deleteUserFile } from './user-files.js';
 
@@ -471,12 +471,9 @@ export function flushFeedStoreWrites() {
 }
 
 function notifyStoreFailure() {
-    // Toast once per 5s per key (core.notifyUser dedupe) — a failed write must
+    // Toast once per 5s (core.notifyUser dedupe) — a failed write must
     // not turn into a toastr storm on rapid swiping with a dead server.
-    try {
-        const toastr = globalThis.toastr;
-        if (toastr?.error) toastr.error(tr('Failed to save comments to the server.', 'dscomments.toast.storefail'));
-    } catch { /* no toastr in tests */ }
+    notifyUser('error', tr('Failed to save comments to the server.', 'dscomments.toast.storefail'), 'feed-store-fail');
 }
 
 // ── Slot keys ──

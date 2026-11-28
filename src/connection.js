@@ -351,10 +351,14 @@ export function classifyCustomEndpoint(raw) {
     };
 }
 
+// A loopback HTTP endpoint is a static fact of the user's setup — warn once
+// per session, not on every generation that authorizes the same origin.
+const _loopbackWarned = new Set();
+
 /**
  * Authorize a custom endpoint origin before any secret read or network call.
- * HTTPS is allowed silently; loopback HTTP warns; other HTTP requires a
- * one-time per-origin user confirmation and is persisted in settings.
+ * HTTPS is allowed silently; loopback HTTP warns once per session; other HTTP
+ * requires a one-time per-origin user confirmation and is persisted in settings.
  */
 export async function authorizeCustomEndpoint(raw, {
     confirm = showConfirmModal,
@@ -364,10 +368,13 @@ export async function authorizeCustomEndpoint(raw, {
     const policy = classifyCustomEndpoint(raw);
     if (policy.transport === 'secure') return policy;
     if (policy.transport === 'loopback') {
-        warnUser('warning',
-            tr('Local endpoint {origin} uses HTTP.', 'dscomments.connection.httpWarning')
-                .replace('{origin}', policy.origin),
-            `http:${policy.origin}`);
+        if (!_loopbackWarned.has(policy.origin)) {
+            _loopbackWarned.add(policy.origin);
+            warnUser('warning',
+                tr('Local endpoint {origin} uses HTTP.', 'dscomments.connection.httpWarning')
+                    .replace('{origin}', policy.origin),
+                `http:${policy.origin}`);
+        }
         return policy;
     }
     if (state.settings.insecureHttpOrigins.includes(policy.origin)) return policy;

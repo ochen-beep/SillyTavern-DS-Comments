@@ -483,8 +483,8 @@ function buildEventHandlers(generateFeed, ctx, dependencies = {}) {
                 await loadFeedStore();
                 const target = resolvePreferredCommentaryTarget();
                 if (target) {
-                    const restored = await selectCommentaryTarget(target.msgId, target.swipeIdx, { source: 'chat restore' });
-                    recordEvent('log', `event=restore chat=${chatId} target=#${target.msgId}[${target.swipeIdx}] source=chat-restore status=${restored.status}`);
+                    // Outcome is already recorded by selectCommentaryTarget (logRestoreOutcome).
+                    await selectCommentaryTarget(target.msgId, target.swipeIdx, { source: 'chat restore' });
                 } else {
                     setFeedText('');
                     updatePostIndicator();
