@@ -18,7 +18,7 @@ import { recordEvent } from './event-log.js';
 import { parseCommentary } from './parser.js';
 import { getCachedPost, setCurrentPost, storeFeed, showCurrentFeed, getCurrentFeedSource } from './cache.js';
 import { getChatLoreConfig, LORE_MODE, LORE_SCOPE, collectAutomaticLore, resolveManualLore, buildGenerationFingerprintInput, buildGenerationFingerprint, hashFingerprint } from './lorebooks.js';
-import { collectPastCommentThreads, getMirrorRevision } from './feed-file-store.js';
+import { collectPastCommentThreads, getMirrorRevision, slotKeyOf } from './feed-file-store.js';
 import { showFeedHtml as setFeedText } from './ui/feed-controller.js';
 import { setStatus, syncRegenVisual } from './ui/chrome.js';
 import { playNotificationSound } from './sound.js';
@@ -934,6 +934,9 @@ export async function generateFeed(targetMsgId, targetSwipeIdx, forceRegenerate 
         }
         const { systemPrompt, userMessages, assistantPrefill } = assembled;
         const jailbreakBlock = assembled.jailbreakIncluded;
+        // Identity of the swipe slot this prompt was built for (same tick as
+        // the anchor read above). Checked again before the store.
+        const anchorSlotKey = slotKeyOf(ctx?.chat?.[parseInt(resolvedMsgId, 10)], resolvedSwipeIdx);
 
         // Attach the anchor post's images as one trailing user message. The
         // fetch happens HERE — after the cache check above — so a cache hit
@@ -1053,6 +1056,19 @@ export async function generateFeed(targetMsgId, targetSwipeIdx, forceRegenerate 
             return;
         }
 
+        // Regenerate deletes the message and writes a NEW one on this index
+        // while the request is in flight. The reply is about text that no
+        // longer exists; stored, it would be stamped as commentary on the new
+        // slot and the queued run for the new text would cache-hit on it.
+        // An edit keeps the slot, so an edited post still keeps its comments
+        // until an explicit regeneration.
+        if (!settings.noSaveMode
+            && slotKeyOf(ctx?.chat?.[parseInt(resolvedMsgId, 10)], resolvedSwipeIdx) !== anchorSlotKey) {
+            trace('generateFeed: discarding result (anchor slot replaced mid-flight)');
+            recordStale('anchor');
+            return;
+        }
+
         setFeedText(html);
         storeFeed(html, resolvedMsgId, resolvedSwipeIdx, generationFp, messages);
         outcome = 'stored-and-rendered';
@@ -1140,6 +1156,10 @@ export async function generateFeed(targetMsgId, targetSwipeIdx, forceRegenerate 
             for (const el of launcherEls) el.classList.remove('dsc_generating');
             setStatus('');
             syncRegenVisual();
+            // A discarded reply left the 'generating' placeholder in the
+            // panel; now that the flag is down the same call renders the
+            // empty state with the Generate button.
+            if (outcome === 'stale-anchor') setFeedText('');
         }
     }
 }
