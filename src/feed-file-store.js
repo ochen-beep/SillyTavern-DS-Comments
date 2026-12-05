@@ -783,6 +783,10 @@ export function collectPastCommentThreads(anchor, maxThreads) {
         // No parsed thread → post skipped entirely (no budget spent): a feed
         // generated before this feature existed has html but no threads.
         if (!entry || !Array.isArray(entry.threads) || !entry.threads.length) continue;
+        // Legacy swipes backfilled with one shared send_date share one entry:
+        // a thread saved for other text is commentary on an alternate version
+        // of the post, not this one's history.
+        if (entry.fp && entry.fp !== hashFingerprint(swipeTextOf(msg, swipeIdx) ?? '')) continue;
         threads.push({ msgId: String(i), swipeIdx, messages: entry.threads });
     }
     threads.reverse();   // oldest first — matches the [Previously] reading order

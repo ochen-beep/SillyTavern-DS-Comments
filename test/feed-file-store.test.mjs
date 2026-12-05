@@ -496,6 +496,34 @@ describe('collectPastCommentThreads', () => {
         assert.deepEqual(collectPastCommentThreads({ msgId: '1', swipeIdx: 0 }, 5), [], 'no mirror (noSave/start) → no threads');
     });
 
+    test('a thread saved for other text (legacy swipes sharing one send_date) is not quoted', () => {
+        globalThis._stCtx.chatId = 'c1';
+        // Both swipes backfilled with ONE send_date: one shared entry, saved
+        // for swipe 0's text, while swipe 1 is the active one.
+        const legacy = makeMsg({
+            mes: 'b-text', swipes: ['a-text', 'b-text'],
+            swipe_info: [slotInfo('2026-08-19T10:00:00.000Z'), slotInfo('2026-08-19T10:00:00.000Z')],
+        });
+        legacy.swipe_id = 1;
+        globalThis._stCtx.chat = [legacy, makeMsg({ send_date: '2026-08-19T10:00:00.003Z', swipe_info: [slotInfo('2026-08-19T10:00:00.003Z')] })];
+        _seedMirror({
+            '2026-08-19T10:00:00.000Z': { html: 'feed-for-a', ts: 1, fp: hashFingerprint('a-text'), threads: [{ username: 'a', content: 'ABOUT_A' }] },
+        });
+        assert.deepEqual(collectPastCommentThreads({ msgId: '1', swipeIdx: 0 }, 5), [], 'commentary on the other swipe text is not community history');
+
+        // Saved for the active swipe's text → quoted as before.
+        _seedMirror({
+            '2026-08-19T10:00:00.000Z': { html: 'feed-for-b', ts: 1, fp: hashFingerprint('b-text'), threads: [{ username: 'b', content: 'ABOUT_B' }] },
+        });
+        assert.deepEqual(collectPastCommentThreads({ msgId: '1', swipeIdx: 0 }, 5).map(t => t.messages[0].content), ['ABOUT_B']);
+
+        // Entries without fp (older saves) keep the previous behaviour.
+        _seedMirror({
+            '2026-08-19T10:00:00.000Z': { html: 'legacy', ts: 1, threads: [{ username: 'c', content: 'LEGACY' }] },
+        });
+        assert.deepEqual(collectPastCommentThreads({ msgId: '1', swipeIdx: 0 }, 5).map(t => t.messages[0].content), ['LEGACY']);
+    });
+
     test('mirror revision bumps on write and reset, and is stable across reads', () => {
         globalThis._stCtx.chatId = 'c1';
         globalThis._stCtx.chat = [makeMsg({ swipe_info: [slotInfo('2026-08-19T10:00:00.000Z')] })];
